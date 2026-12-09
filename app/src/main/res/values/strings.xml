@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">FindMy Android</string>
+    <string name="channel_name">Tracker-Status</string>
+    <string name="channel_desc">Zeigt, dass der Find-My-Tracker aktiv sendet.</string>
+</resources>
