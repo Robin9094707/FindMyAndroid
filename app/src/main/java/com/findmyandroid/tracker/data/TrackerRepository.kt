@@ -91,6 +91,40 @@ class TrackerRepository private constructor(context: Context) {
         _runtime.value = _runtime.value.copy(rotationIndex = 0, currentKeyHashHex = "")
     }
 
+    /**
+     * Import master material that was generated AND registered in CloudKit on the desktop
+     * (ESP32 project). After this the phone broadcasts exactly the keys registered in Find My.
+     * [seed] must already be advanced to [index] (as key_header.py emits INITIAL_SEED/INITIAL_INDEX).
+     */
+    fun importMaster(master: ByteArray, seed: ByteArray, index: Int, name: String?, emoji: String?) {
+        require(master.size == FindMyCrypto.KEY_LEN) { "Master-Schlüssel muss 28 Byte sein (ist ${master.size})" }
+        require(seed.size == FindMyCrypto.SEED_LEN) { "Seed muss 32 Byte sein (ist ${seed.size})" }
+        vault.put(K_MASTER, master)
+        vault.put(K_INIT_SEED, seed)
+        vault.put(K_CUR_SEED, seed)
+        prefs.edit().putInt("rotationIndex", index.coerceAtLeast(0)).apply()
+        _runtime.value = _runtime.value.copy(rotationIndex = index.coerceAtLeast(0), currentKeyHashHex = "")
+        if (!name.isNullOrBlank() || !emoji.isNullOrBlank()) {
+            updateSettings {
+                it.copy(
+                    deviceName = name?.ifBlank { it.deviceName } ?: it.deviceName,
+                    emoji = emoji?.ifBlank { it.emoji } ?: it.emoji,
+                )
+            }
+        }
+    }
+
+    /** Parse the app export / ESP32-converter JSON and import it. Returns a short status string. */
+    fun importFromJson(json: String): String {
+        val o = org.json.JSONObject(json)
+        val master = Base64.decode(o.getString("masterPrivateKey"), Base64.NO_WRAP)
+        val seed = Base64.decode(o.getString("initialSeed"), Base64.NO_WRAP)
+        val index = o.optInt("currentIndex", 0)
+        importMaster(master, seed, index, o.optString("name"), o.optString("emoji"))
+        val hash = currentRollingKey().hashedKey.joinToString("") { "%02x".format(it) }
+        return "Importiert · Index $index · Hash ${hash.take(16)}…"
+    }
+
     // ---- runtime mutations ----------------------------------------------
 
     fun setDesiredRunning(on: Boolean) {

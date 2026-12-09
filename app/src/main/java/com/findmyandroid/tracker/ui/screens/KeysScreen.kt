@@ -17,6 +17,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +36,8 @@ fun KeysScreen(vm: TrackerViewModel) {
     val context = LocalContext.current
     var exportJson by remember { mutableStateOf("") }
     var showRegen by remember { mutableStateOf(false) }
+    var importText by remember { mutableStateOf("") }
+    var importResult by remember { mutableStateOf<String?>(null) }
     val hash = remember { vm.currentKeyHashHex() }
 
     Column(
@@ -88,6 +91,34 @@ fun KeysScreen(vm: TrackerViewModel) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                     Text(exportJson, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+        }
+
+        SectionCard("Registrierte Schlüssel importieren") {
+            Text(
+                "Für den CloudKit-Weg: Erst auf dem PC registrieren (ESP32-Projekt), dann die dort erzeugten Schlüssel hier einfügen. Der A71 sendet danach genau das in „Wo ist?“ registrierte Objekt. Format: JSON aus tools/header_to_app.py.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = importText,
+                onValueChange = { importText = it },
+                label = { Text("Schlüssel-JSON einfügen") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = {
+                    importResult = vm.importFromJson(importText).fold(
+                        onSuccess = { it },
+                        onFailure = { "Fehler: ${it.message}" }
+                    )
+                },
+                enabled = importText.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Importieren") }
+            importResult?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
         }
 

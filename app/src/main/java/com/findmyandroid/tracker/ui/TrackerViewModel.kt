@@ -29,6 +29,9 @@ class TrackerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun regenerateKeys() = repo.regenerateKeys()
 
+    fun importFromJson(json: String): Result<String> =
+        runCatching { repo.importFromJson(json) }
+
     fun currentKeyHashHex(): String {
         repo.ensureKeys()
         return repo.currentRollingKey().hashedKey.joinToString("") { "%02x".format(it) }

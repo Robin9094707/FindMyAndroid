@@ -86,22 +86,67 @@ Akku-Optimierung für die App deaktivieren (Android-Systemeinstellungen → Akku
 
 ---
 
-## Der funktionierende Standort-Weg (Desktop)
+## In „Wo ist?" registrieren (CloudKit) — der empfohlene Weg
 
-1. In der App unter **Schlüssel** → *Exportieren* das JSON sichern (enthält private Schlüssel —
-   nur auf den eigenen PC, nie an fremde Server).
-2. Hashes/Schlüssel je Rotation nachrechnen (byte-kompatibel zur App):
+Die **Registrierung in Apples App ist unabhängig vom Senden und braucht KEIN Root.** Sie läuft
+einmalig auf einem Linux-PC mit deinem Apple-Login und schreibt die Beacon-Schlüssel per CloudKit
+in dein iCloud. Danach importiert der A71 genau diese Schlüssel und sendet sie.
 
+**Richtung:** Desktop erzeugt + registriert die Schlüssel → App **importiert** sie
+(nicht umgekehrt). So sendet das Handy exakt das in „Wo ist?" registrierte Objekt.
+
+```text
+┌── Linux-PC (einmalig) ───────────────┐      ┌── Galaxy A71 ───────────────┐
+│ esp32-findmy-integration             │      │ FindMy-Android-App          │
+│  scripts/setup.sh                    │      │                             │
+│  scripts/login.sh      (Apple-2FA)   │      │                             │
+│  scripts/register.sh prepare \       │      │                             │
+│     --name "A71" --emoji 📍          │      │                             │
+│  scripts/register.sh apply ──────────┼─► CloudKit ─► erscheint in „Wo ist?"│
+│  python host/key_header.py           │      │                             │
+│  python <dein-repo>/tools/\          │      │                             │
+│     header_to_app.py \               │      │                             │
+│     firmware/include/device_secrets.h│      │                             │
+│       > keys.json ───────────────────┼─────►│ Schlüssel → Importieren     │
+└──────────────────────────────────────┘      │ → Tracker starten (sendet)  │
+                                               └─────────────────────────────┘
+```
+
+Konkrete Schritte:
+
+1. **PC-Registrierung** (ESP32-Projekt, Linux, Python 3.12, `uv`, `7z`): `setup.sh` → `login.sh`
+   (Apple-Account + 2FA) → `register.sh prepare --name "A71" --emoji 📍` → `register.sh apply`.
+   → Das Objekt erscheint in der „Wo ist?"-App (Name/Emoji editierbar).
+2. **Schlüssel für die App exportieren**: `python host/key_header.py` erzeugt
+   `firmware/include/device_secrets.h`. Dann:
    ```bash
-   python3 tools/derive_keys.py findmy-android-keys.json --count 8
+   python3 tools/header_to_app.py /pfad/esp32/firmware/include/device_secrets.h \
+       --name "A71" --emoji 📍 > keys.json
    ```
-3. Mit **macless-haystack** oder **FindMy.py** auf dem PC die Berichte zu diesen Hashes abrufen und
-   mit dem jeweiligen `privateKey` entschlüsseln. Für das Erscheinen in Apples „Wo ist?"-App die
-   iCloud-Registrierung der ESP32-Methode nutzen (Apple-Login + Anisette/CoreADI auf dem Desktop).
+3. **In der App importieren**: Tab **Schlüssel** → *Registrierte Schlüssel importieren* → `keys.json`
+   einfügen → *Importieren* → **Tracker starten**.
 
-> **Ohne Root gilt:** Der Desktop findet die Berichte nur, wenn die gesendete MAC zu den
-> Schlüssel-Bytes passt — was ohne Root nicht garantiert ist. Zuverlässig wird der Rückweg erst
-> mit dem Root-Modus (MAC-Pinning) oder mit Hardware, die die MAC setzen darf (z. B. der ESP32).
+### Voraussetzungen & Grenzen der Registrierung (ehrlich)
+
+- Eigener **Apple-Account mit 2FA** und ein per iCloud-Keychain **wiederherstellbares Gerät**
+  (dessen **Entsperrcode** du kennst). Eine bestehende **BeaconStore-Zone** im Account ist nötig
+  (durch ein echtes Apple-Gerät/AirTag-Ökosystem vorhanden). Leere/neue Accounts sind unbestätigt.
+- Läuft nur auf **Desktop** (Apples CoreADI/Anisette unter x86-Emulation), nicht auf dem Handy.
+- Nutzt **private Apple-Schnittstellen** — experimentell, kann sich jederzeit ändern, nur für den
+  eigenen Account/eigenes Gerät.
+- **Kein Root nötig für die Registrierung.** Root (bzw. korrekte Sende-MAC) ist nur für die
+  **Standortanzeige** nötig — siehe unten.
+
+### Zeigt es dann auch den Standort?
+
+- **Sichtbar als Objekt:** ja, sobald registriert (unabhängig von Root).
+- **Echter Standort:** nur, wenn die gesendete BLE-MAC zu den Schlüssel-Bytes passt. Ohne Root
+  ersetzt Android die MAC → es entstehen keine entschlüsselbaren Berichte → das Objekt bleibt ohne
+  Position. Mit **Root-Modus** (MAC-Pinning) oder mit echter Hardware (ESP32 für ~5 €) funktioniert
+  der Standort voll.
+
+Berichte selbst abrufen/entschlüsseln (statt in der iPhone-App): `tools/derive_keys.py keys.json`
+liefert die Hashes/privaten Schlüssel je Rotation für **macless-haystack** / **FindMy.py**.
 
 ---
 
